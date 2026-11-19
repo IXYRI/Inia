@@ -1,0 +1,5 @@
+{
+  "queries": [
+    {"path": "S::value", "inia": " k=v, x=y", "conversion": "pairs[]", "host": [{"key": "k", "value": "v"}, {"key": "x", "value": "y"}]}
+  ]
+}

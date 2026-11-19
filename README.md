@@ -1,19 +1,18 @@
-# Inia
+# Inia 0.3
 
-Inia is a compact, `.ini`-shaped configuration format with ordered writes,
-arrays, objects, selectors, references, and explicit insertion operations.
+Inia is an `.ini`-shaped configuration format. Each assignment retains its spelling. Queries resolve addresses and references and return Inia text. The caller can then convert the result to a host string, array or object.
 
-The three specification editions are parallel and have equal authority:
+~~~ini
+src=|S(,)
+dst=|D(@src,,)
+~~~
 
-- [English specification](SPEC.md)
-- [繁體中文規格](SPEC.zh-Hant.md)
-- [日本語仕様](SPEC.ja.md)
+Querying `src` returns `|S(,)`. Querying `dst` returns `|D(S,,)`, which converts to the array `["S","D"]`.
 
-Supporting files:
+The three specification editions have equal authority.
 
-- [Surface grammar](grammar.abnf)
-- [Conformance examples](tests/)
-- [0BSD license](LICENSE)
+- [English](SPEC.md)
+- [繁體中文](SPEC.zh-Hant.md)
+- [日本語](SPEC.ja.md)
 
-The ABNF describes the surface forms. The specifications define contextual
-semantics and evaluation.
+[Surface grammar](grammar.abnf) · [Conformance examples](tests/) · [Revisions](REVISIONS.md) · [0BSD license](LICENSE)

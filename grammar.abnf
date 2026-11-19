@@ -1,8 +1,8 @@
-; Inia 0.2 surface grammar, RFC 5234 ABNF.
+; Inia 0.3 surface grammar, RFC 5234 ABNF.
 ;
 ; This grammar is intentionally contextual. SPEC.md decides whether a
-; syntactically valid RHS is a scalar, column, aggregate, block body, or
-; operation, and performs quote-state scanning, balancing, and evaluation.
+; RHS is a single, column or aggregate. Retain source spans, including
+; surrounding WSP. Queries return Inia text. Host conversion is separate.
 
 document        = *(line LF) [line]
 line            = blank / comment-line / section-end / header / kv-line
@@ -34,13 +34,13 @@ name-char       = cchar / %x21 / %x23-27 / %x2A-2B / %x2D-39
 
 ; A scalar in a column/list context. Structural characters require quoting.
 scalar          = qspan / bare-scalar
-bare-scalar     = scalar-char *(scalar-char / WSP scalar-char)
+bare-scalar     = scalar-char *(scalar-char / 1*WSP scalar-char)
 scalar-char     = cchar / %x21 / %x23-27 / %x2A-2B / %x2D-3C
                 / %x3E-5A / %x5C / %x5E-7E / uni
 
 ; A single-value token may contain structural characters.
 single          = qspan / bare-single
-bare-single     = single-char *(single-char / WSP single-char)
+bare-single     = single-char *(single-char / 1*WSP single-char)
 single-char     = cchar / %x21-7E / uni
 
 ; ----------------------------------------------------------------------
@@ -53,6 +53,10 @@ path-segment    = segment / hidden-segment
 hidden-segment  = "::" name
 segment         = name / index / reverse-index / all / selector
                 / immediate-selector
+; Digit-only bare segments are dispatched by the addressed container:
+; object -> name, array/selection -> position. Quoted segments are names.
+; A numeric slot on a mapped element construction line is text, not a path
+; position. Missing positions never fall back to primary-key lookup.
 index           = 1*DIGIT
 reverse-index   = "~" 1*DIGIT
 all             = "()"
@@ -76,9 +80,12 @@ selector-body   = selector-path
 ; ----------------------------------------------------------------------
 ; Keys, operations, and block controls
 
-kv-line         = *WSP key *WSP "=" *WSP rhs *WSP [line-comment] *WSP
+; Preserve WSP on the RHS. The logical-line scanner separates a comment
+; outside quotes only at the start of a line or after whitespace.
+kv-line         = *WSP key *WSP "=" rhs-field [line-comment]
+rhs-field       = *WSP rhs *WSP
 line-comment    = ";" *comment-char
-key             = ["?"] [operation] address
+key             = ["?"] ([operation] address / "<" / ">")
 operation       = "!" / "<" / ">"
 address         = path
                 / block-open
@@ -133,7 +140,11 @@ object          = "[" object-body "]"
 
 ; A comma is an optional item terminator, not an ordinary separator. A
 ; logical LF is also a terminator when the enclosing value is multiline.
-column          = [item] *("," [item]) [","]
+; The empty productions overlap intentionally:
+; a terminator ends the current item, but creates no following empty item.
+; Thus (a,) has one item, (a,,) two, (,) one empty item, () none.
+column          = [item] *(item-end [item])
+item-end        = *WSP "," *WSP
 item            = ref / scalar / aggregate / pair / no-value
 no-value        = *WSP                 ; empty item or an empty RHS
 
@@ -141,8 +152,9 @@ pair            = item-key *WSP "=" *WSP [item-value]
 item-key        = ["::"] name / index / reverse-index
 item-value      = ref / scalar / aggregate / pair / no-value
 
-column-body     = column
-object-body     = [object-item] *("," [object-item]) [","]
+column-body     = *WSP [item] *(body-end [item]) *WSP
+object-body     = *WSP [object-item] *(body-end [object-item]) *WSP
+body-end        = item-end / (*WSP LF *WSP)
 object-item     = pair / ref / deletion-item
 deletion-item   = "!" path
 
@@ -150,3 +162,11 @@ deletion-item   = "!" path
 ; section/block. The following rules only describe the visible forms.
 rhs             = empty-rhs / ref / single / aggregate / column
 empty-rhs       = *WSP                 ; nothing after "="
+; Alternatives describe possible surface forms, not a parser priority. A
+; top-level pair is itself a one-item column (k=v and k=v,). An anonymous
+; bare/quoted token is single on its own, a column when terminated by a
+; top-level comma. Ignore punctuation inside quotes, aggregates and their
+; prefixes when finding item boundaries. Keep terminators in query text.
+; A line ending closes an assignment, and terminates an item inside a body.
+; When splicing, substitute the reference item with its terminator as a unit.
+; See sections 3, 6, 7 and 8 for writes, defaults and expansion.

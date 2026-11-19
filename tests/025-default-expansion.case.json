@@ -1,0 +1,14 @@
+{
+  "queries": [
+    {"path": "literal", "inia": "|N/A(,\"\")", "conversion": "string[]", "host": ["N/A", ""]},
+    {"path": "literal::1", "inia": "N/A", "conversion": "string", "host": "N/A"},
+    {"path": "literal::2", "inia": "\"\"", "conversion": "string", "host": ""},
+    {"path": "src", "inia": "|S(,)", "conversion": "string[]", "host": ["S"]},
+    {"path": "dst", "inia": "|D(S,,)", "conversion": "string[]", "host": ["S", "D"]},
+    {"path": "dst::1", "inia": "S", "conversion": "string", "host": "S"},
+    {"path": "dst::2", "inia": "D", "conversion": "string", "host": "D"},
+    {"path": "src::1", "inia": "S", "conversion": "string", "host": "S"},
+    {"path": "plain", "inia": "(,)", "conversion": "string[]", "host": [""]},
+    {"path": "other", "inia": "|D(\"\",,)", "conversion": "string[]", "host": ["", "D"]}
+  ]
+}

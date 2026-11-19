@@ -1,0 +1,16 @@
+{
+  "queries": [
+    {"path": "S::plain", "inia": " k=v", "conversion": "pairs[]", "host": [{"key": "k", "value": "v"}]},
+    {"path": "S::terminated", "inia": " k=v,", "conversion": "pairs[]", "host": [{"key": "k", "value": "v"}]},
+    {"path": "S::single", "inia": " a,", "conversion": "string[]", "host": ["a"]},
+    {"path": "S::many", "inia": " a,b,", "conversion": "string[]", "host": ["a", "b"]},
+    {"path": "S::empty_tail", "inia": " a,,", "conversion": "string[]", "host": ["a", ""]},
+    {"path": "S::wide", "inia": " 你好，歡迎回來", "conversion": "string", "host": "你好，歡迎回來"},
+    {"path": "S::ascii", "inia": " Hello, world", "conversion": "string[]", "host": ["Hello", "world"]},
+    {"path": "S::quoted", "inia": " \"Hello, world\",", "conversion": "string[]", "host": ["Hello, world"]},
+    {"path": "S::object", "inia": " [k=v]", "conversion": "object", "host": {"k": "v"}},
+    {"path": "S::object_terminated", "inia": " [k=v,],"},
+    {"path": "S::empty_item", "inia": " (,)", "conversion": "string[]", "host": [""]},
+    {"path": "S::default_pairs", "inia": " |,k=v[]", "conversion": "object", "host": {"k": "v"}}
+  ]
+}

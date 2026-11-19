@@ -1,0 +1,19 @@
+{
+  "queries": [
+    {"path": "aggregate", "inia": "(x,y)", "conversion": "string[]", "host": ["x", "y"]},
+    {"path": "quoted_aggregate", "inia": "\"(x,y)\"", "conversion": "string", "host": "(x,y)"},
+    {"path": "spaced", "inia": "  x", "conversion": "string", "host": "x"},
+    {"path": "quoted_spaced", "inia": "\"  x  \"", "conversion": "string", "host": "  x  "},
+    {"path": "terminated", "inia": "x,", "conversion": "string[]", "host": ["x"]},
+    {"path": "plain", "inia": "k=v", "conversion": "pairs[]", "host": [{"key": "k", "value": "v"}]},
+    {"path": "terminated_pair", "inia": "k=v,", "conversion": "pairs[]", "host": [{"key": "k", "value": "v"}]},
+    {"path": "quoted", "inia": "\"Hello, world\"", "conversion": "string", "host": "Hello, world"},
+    {"path": "quoted_terminated", "inia": "\"Hello, world\",", "conversion": "string[]", "host": ["Hello, world"]},
+    {"path": "empty_raw", "inia": "", "conversion": "string", "host": ""},
+    {"path": "empty_quoted", "inia": "\"\"", "conversion": "string", "host": ""},
+    {"path": "wide", "inia": "你好，歡迎回來", "conversion": "string", "host": "你好，歡迎回來"},
+    {"path": "padded", "inia": "  x  ", "conversion": "string", "host": "x"},
+    {"path": "greeting", "inia": "Hello,  world", "conversion": "string", "host": "Hello,  world"},
+    {"path": "greeting", "inia": "Hello,  world", "conversion": "string[]", "host": ["Hello", "world"]}
+  ]
+}

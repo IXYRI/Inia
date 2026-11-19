@@ -1,35 +1,26 @@
-# Inia 0.2
+# Inia 0.3
 
 This is the English edition. `SPEC.zh-Hant.md` and `SPEC.ja.md` are parallel
 editions of the same specification; no edition is declared controlling.
 
-## 1. The idea
-
-An Inia document is an ordered series of writes. Evaluation starts with an
-empty root object, applies the writes in document order, then resolves
-deferred selectors, defaults, and references. The result is a tree of
-strings, arrays, and objects. Inia does not assign meanings such as number or
-boolean to strings.
-
-Inia keeps the familiar INI shape:
+## 1. Writes, queries and conversion
 
 ```ini
-name = value
-
-[section]
-name = value
+a=|N/A(, "  x  ")
 ```
 
-It uses `.ini` files and `;` comments, but it is not compatible with the
-Windows profile APIs.
+A query for `a` returns the Inia string `|N/A(, "  x  ")`. Conversion to a host array of strings yields `["N/A","  x  "]`: the first slot takes its default; the two spaces on either side of `x` in the second slot are content. Querying the first slot directly and converting to text likewise yields `N/A`.
+
+An Inia document records the spelling of each assignment in document order. A query resolves the addressed value and returns Inia text that can itself be read as a value. References, selections and insertions read what their operation requires. Host conversion is separate. For the assignments `a=(x,y)` and `a="(x,y)"`, querying `a` yields `(x,y)` and `"(x,y)"` respectively: one is an array, the other is quoted text.
+
+Inia uses `.ini` files and `;` comments. It is not the Windows profile API.
 
 ## 2. Text
 
 Input is UTF-8. A leading BOM is ignored. CRLF and CR become LF. An LF inside
 a quoted span remains part of that span.
 
-Whitespace means SP and HTAB. Outside quotes, leading and trailing whitespace
-is removed from names and values. Other Unicode whitespace is content.
+Whitespace means SP and HTAB; other Unicode whitespace is content. Preserve each name and RHS as written, including outer whitespace. Comments and the line ending that closes the assignment are document syntax.
 
 A comment line begins with `;` after optional whitespace. An end-of-line
 comment begins at a `;` outside quotes when a whitespace character precedes
@@ -46,51 +37,37 @@ text = """a, b"
 literal = a"b
 ```
 
-These values are respectively empty, `"`, `"a, b`, and `a"b`. Quoted text
+After conversion to host text the results are respectively empty, `"`, `"a, b`, and `a"b`. Quoted text
 does not become a path separator, index, operator, reference, or delimiter.
 
-Names compare by Unicode simple case folding (CaseFolding status C and S).
-No Unicode normalization is applied. The first spelling is retained.
+Names compare with Unicode simple case folding (CaseFolding status C and S).
+Leading and trailing unquoted whitespace is ignored, and whitespace between
+the characters of a name is compared as written. No Unicode normalization is
+applied. `User Name` and `user name` address the same key; `User  Name` (two
+spaces) and `UserName` are distinct keys. The key keeps its first spelling; each assignment still retains its own.
 
-## 3. Values
+For `k=  x`, the query result has three characters: two spaces and `x`. Converting it to text removes the outer spaces. In `k="  x"` the spaces are quoted and remain in the converted text.
 
-The value form is determined by its own text, not by the surrounding node.
+## 3. Value forms and column items
 
-- **Single values** contain one token: `a`, `"a"`, and `a"b` are examples.
-- **Aggregate values** are complete values written as `(...)` or `[...]`.
-- Single values and aggregate values together are **whole values**.
-- **Empty values** and **column values** together are **zero values**. "Zero"
-  describes a scattered form, not the number of items: an empty value is one
-  zero item, while a column can combine zero items.
+- A **single value** is one bare or quoted token, such as `east` or `"east"`.
+- **Aggregates** are enclosed in `(...)` (array, including mapped object arrays) or `[...]` (object). Single values and aggregates are **whole values**.
+- A **column** consists of items. `east,` is a column of one anonymous item. A bare pair `k=v` is already a one-pair column; `k=v,` terminates that same item. `"k=v"` is a single value. Pair items can supply object fields or section entries.
+- A blank RHS is a **no-value**. `k=` has an RHS of length zero; `k=""` has an RHS of two quotes. No-values and columns are **loose forms**.
 
-The output still has only three node types: string, array, and object. A single
-value normally evaluates to a string, but the syntactic category "single value"
-is not the same thing as the output type "string".
+An unquoted ASCII comma (U+002C) terminates the preceding item. A logical line end closes an assignment and can terminate an item inside an open column. `(a,)`, `(a,,)`, `(,)` and `()` have one, two, one and zero items respectively. Recognize a complete aggregate with its mapping and default prefix before looking for top-level terminators. The fullwidth comma `，` is text.
 
-`key =` is a no-value. `""` is a single value containing an explicit empty
-string. `(...)` is an aggregate array or object-array value, and `[...]` is an
-aggregate object value.
+For `part=k=v,`, querying `part` returns `k=v,` with its terminator intact. For `greeting=Hello,  world`, the queried text is `Hello,  world`; read as prose it keeps the comma and both spaces, and read as column items it gives `Hello` and `world`. Neither conversion changes the source.
 
-An unquoted comma is an optional terminator. A logical line end also
-terminates a column item. There is no second ordinary separator.
+When both sides of an ordinary write are loose forms, concatenate their items in document order; a no-value contributes none. If either value is whole, the new value replaces the old in full, with its own form; there is no implicit deep merge. The result of concatenation must read back as the same items in the same order; only the spelling of a new join is unspecified, not the spelling of the items being joined.
 
 ```ini
-a = (1,2,3)
-b = (1,2,3,)
-c = (1,2,3,,)
-literal = "1,2,3"
-pair = k=v
+route=east,
+route=
+route=west,
 ```
 
-`a` and `b` contain three items. `c` contains three values and one no-value.
-`"1,2,3"` is one single value. `k=v` inside a column is a pair item; in
-`pair = k=v`, the first `=` separates the address from the single-value RHS,
-so the value is the literal `k=v`. `k=v,` and `k=v` are equivalent as column
-items.
-
-`(...)` and `[...]` are complete values. An ordinary write of a complete
-value replaces the previous complete value; it does not perform an implicit
-deep merge. A column can contribute items to an enclosing array or object.
+A blank RHS contributes zero items when continuing a column: the result contains `east` and `west`. If the middle write is `route=""`, its whole value replaces `east`, then the final column replaces the whole value. Only `west` remains. In contrast, `(east,,west)` has three slots; the middle slot takes its applicable default (section 7).
 
 ## 4. Documents and sections
 
@@ -146,8 +123,13 @@ A path joins segments with `::`, without whitespace touching the separator.
 | `((sel))` | immediate selector |
 | `::name` | hidden name |
 
-Positions start at 1. Position 0 and an out-of-range reverse position are
-missing. A numeric primary-key value is addressed with a quoted segment.
+Positions start at 1. On an array or selection, position 0 and an
+out-of-range reverse position are missing. On an ordinary object, numeric
+segments are names: `O::0` and `O::"0"` address the same key. On an object
+array, an unquoted numeric segment is a position; a numeric primary-key
+value requires a quoted segment. A failed position lookup never falls back
+to a primary-key lookup. For example, `P::1` is the first element, while
+`P::"123"` finds the element whose primary-key value is `123`.
 After an empty segment, the next segment is always a name, so `P::::1` is
 the hidden name `1`.
 
@@ -174,37 +156,24 @@ Write `?` before the address, as in `?P::x = 1`. It must be the first prefix.
 It suppresses an applicable missing-target error immediately; it never creates
 a deferred selector.
 
-## 6. Blocks and aggregation
+## 6. Blocks and repeated writes
 
-Sections are implicit blocks. Explicit key-side blocks use markers belonging
-to the addressed key:
+Sections are implicit blocks. An explicit key-side block uses markers on the addressed key: `::(` and `::)` open and close an array, `::[` and `::]` an object. Both boundary lines can carry content.
 
 ```ini
 [S]
 list::( = a,
-list::1 = b
+list::2 = b
 list::) = c,
 ```
 
-`::(` opens an array block and `::)` closes it. Object blocks use `::[` and
-`::]`. Opening and closing lines may carry content.
+Unaddressed array items append. The opening line supplies position 1, the addressed write supplies position 2, and the closing line appends the third item. The host array is `["a","b","c"]`. With `list::1 = b` instead, the single value `b` replaces `a` and the array is `["b","c"]`.
 
-Outside an aggregate or operation column, an ordinary assignment overwrites.
-Inside an aggregate, column, or key-side block, repeated keys and positions
-accumulate when their value form has a defined column meaning:
+An addressed write affects just its target, using the rule in section 3 inside and outside a block. A multi-item RHS at one position is a value at that position, not writes to successive positions. A terminal forward index may create exactly the next position of a concrete array, never skip a position. Indices on selections and reverse indices address existing hits only. Indices count expanded elements (section 8).
 
-```ini
-::1 = a
-::1 = b
-```
+Duplicate pair items within one column or aggregate are distinct from successive addressed writes: if no column accumulation rule applies, report `E-DUPKEY`.
 
-contributes `a` and `b` at successive positions. Complete strings and
-complete aggregates have no general merge operation; a collision requiring
-one is invalid.
-
-`<` and `>` are insertion operations, not object merges. Repeated operations
-with the same target and direction are folded into one operation column and
-execute once. A selector target applies the operation to every hit.
+`<` and `>` insert; they do not merge objects. Operations on the same target in the same direction form one operation column applied once, or once per selected target.
 
 ## 7. Mappings and defaults
 
@@ -218,32 +187,32 @@ array:
 (=)          discard both
 ```
 
-A default prefix is local to the following aggregate text:
+A default prefix applies to the following aggregate, as in `|default,k=v,k2=v2(...)`. `|v` supplies a value for empty slots; nested aggregates inherit it, replace it with `|w`, or reset it to the empty string with `|`. Default pairs fill only missing pairs at the current level. Explicit values (including `""`) and tombstones take precedence. An existing empty slot with no applicable default reads as an empty string.
 
-`|default,k=v,k2=v2(...)`
+Querying a whole aggregate retains its prefix and slots. An item taken out of it takes its default from the **source**:
 
-`|v` is the default value; `|` is the empty default value. Default pairs fill
-missing pairs in that aggregate text. They do not recurse into nested
-objects. A nested `|w` replaces the inherited default value; a nested `|`
-resets it to the empty string. Explicit values, explicit `""`, and tombstones
-always beat defaults.
+```ini
+src=|S(,)
+dst=|D(@src,,)
+```
 
-When no default applies, a no-value resolves to the empty string.
+Querying `src` returns `|S(,)`; querying `src::1` returns `S`. Querying `dst` returns `|D(S,,)`, which converts to `["S","D"]`. The source slot supplied `S`; the whole destination retains its own empty slot. Querying `dst::2` returns `D`. The extracted `S` is indistinguishable from an explicit `S`. With `(,)` and no applicable source default, the extracted value is the empty string; spell it `""` in the destination so that `D` does not replace it.
 
 ## 8. References
 
-`@path` reads from the final tree and applies the expansion rule of the result
-value. A path with one hit returns that value. A path with multiple hits
-returns an aggregate array. An array value expands by one level; its elements
-remain elements and are not expanded recursively. Thus a multiple selection
-keeps its selected elements, while a referenced array contributes its own
-elements.
+`@path` reads the final value. One hit returns that value; multiple hits yield an array. Expansion consumes one level, leaving each element intact rather than recursively flattening it. An index or reverse index selects a hit, another selector filters the hits, and a name projects the field from each element that has it. `(@ref)` and `[@ref]` use ordinary array and object syntax.
 
-On a selection, an index chooses one element, `~n` counts from the end, a
-selector filters again, and a name projects that field from every element that
-has it. `(@ref)` and `[@ref]` are ordinary array and object aggregate syntax.
+Replace the reference item including its terminator. Given `a=x,`, `b=(@a,b)` and `c=(@a,,b)`, querying `b` yields `(x,b)` and querying `c` yields `(x,,b)`. The second comma in `c` ends a separate empty item. Querying `a` still returns `x,`. A reference takes a value with its form; it does not replay the writes that created it.
 
-File references are distinct from string values:
+```ini
+a=(@src,z)
+a::2=X
+src=(p,q)
+```
+
+`a::2` addresses the second **expanded element**. The query results are `(p,X,z)` for `a` and `(p,q)` for `src`. A write whose position depends on a reference uses the expanded position. Missing references and dependency cycles are errors (section 11).
+
+File references have distinct forms:
 
 ```ini
 whole = @[file]
@@ -251,14 +220,17 @@ part = @[file]::section
 text = @["file"]
 ```
 
-The first two parse a file as Inia; the last reads the file as one string.
-Relative paths are resolved by the parser. Missing files, invalid files, and
-file cycles are errors.
+The first two parse the file as Inia; the last reads its contents as a single text value. The parser determines the base for relative paths. Missing or invalid files and cycles are errors.
 
 ## 9. Selectors and evaluation
 
-Resolve every address from left to right. A missing ordinary name, index, or
-primary-key lookup fails immediately. When a selector has no hit, defer the
+Resolve every address from left to right. Terminal object keys may be created
+by an assignment, named fields of objects by their section or block opening, and the
+next terminal forward position by section 6. Apart from these creation
+rules, a missing ordinary name, index, or primary-key lookup fails
+as soon as the absence is known. For an index that depends on a reference, check after expansion (section 8). A section or block declaration never creates a missing primary-key
+target, an out-of-range selection hit, or a skipped array position.
+When a selector has no hit, defer the
 entire addressed write instead of applying it. Retry deferred writes in
 document order after later writes have been applied. If a selector still has
 no hit after the final retry, report E-NOMATCH. `((sel))` requires its selector
@@ -272,9 +244,12 @@ The first name in `(k1=k2)` is the primary-key field of the array. All
 declarations for one array must use the same `k1`. Primary-key values are
 unique in the final array.
 
-Defaults are applied before selector conditions are compared. References read
-the final tree after defaults and deferred selectors have settled. Hidden keys
-and tombstones are removed from the output.
+In a mapped object-array element line, the left-hand `slot` supplies text to
+the mapping; a numeric slot such as `123 = value` supplies the string `123`.
+This construction form is distinct from a numeric segment in an address.
+Later lookup of that numeric primary-key value uses quotes as in section 5.
+
+Compare selector conditions using the applicable field defaults. References read the final value after deferred selections; handle defaults according to what is read (section 7). Externally returned members omit hidden keys and tombstones.
 
 ## 11. Errors
 
@@ -288,7 +263,7 @@ following names describe the main failures:
 | E-INDEX | missing left-hand position |
 | E-NOMATCH | missing ordinary or selector target |
 | E-NOPK | name lookup on an array without a primary key |
-| E-PKDECL / E-PKDUP | inconsistent or duplicate primary-key declaration |
+| E-PKDECL / E-PKDUP | inconsistent primary-key declaration / duplicate primary-key value |
 | E-CYCLE / E-DANGLING | reference or deferred-address cycle / missing target |
 | E-DUPKEY | duplicate item with no legal column aggregation |
 | E-DELVAL | deletion written with a value |
@@ -310,6 +285,4 @@ enabled = yes
 names = (@services::()::name)
 ```
 
-The selector edits `A` and `C`. The final `names` value is
-`["A", "B", "C"]`. All values remain strings unless an application assigns
-its own interpretation.
+The selector edits `A` and `C`. Querying `result::names` and converting the result to an array of strings yields `["A","B","C"]`.
