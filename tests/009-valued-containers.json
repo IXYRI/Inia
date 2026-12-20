@@ -1,0 +1,36 @@
+{
+  "map": [
+    ["switch", {
+      "value": "0",
+      "map": [
+        ["labels", ["中", "En"]]
+      ]
+    }],
+    ["pair", {
+      "value": "quote",
+      "list": ["「", "」"]
+    }],
+    ["quoted_head", {
+      "value": "Main Theme",
+      "map": [
+        ["dark", "true"]
+      ]
+    }],
+    ["empty_head", {
+      "value": "",
+      "list": ["a", "b"]
+    }],
+    ["inline_heads", [
+      {
+        "value": "ascii",
+        "map": [
+          ["reset", "1"]
+        ]
+      },
+      {
+        "value": "spaced head",
+        "list": ["x", "y"]
+      }
+    ]]
+  ]
+}

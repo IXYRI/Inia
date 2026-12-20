@@ -1,19 +1,20 @@
-# Inia examples
+# Inia 1.0 Conformance Tests
 
-Each `.ini` file is an independent document. The basename identifies its expectations:
+Each `NNN-slug.ini` file is an independent Inia 1.0 document paired with exactly one expectation file:
 
-- `.case.json`: 0.3 queries. `path` starts at the root. `inia`, when present, is the **exact** Inia text returned, not a decoded host string. `conversion` and `host` together specify an independent assertion. A conversion-only row does not prescribe a spelling (for example, at the join between two writes).
-- `.err`: an expected error. The two `.0.2.err` files are historical errors only: 0.3 accepts the pair column in 017 and addresses an expanded element in 021.
-- A plain `.json` is the historical 0.2 projection of the whole document. It is not the result of an implicit 0.3 query.
+- `NNN-slug.json`: expected Canonical JSON projection of `root` upon successful evaluation (global `templates` are excluded).
+- `NNN-slug.err`: expected single-line error code (`E-SYNTAX`, `E-DEPTH`, `E-TYPE`, `E-REF`, or `E-NOMATCH`).
 
-For example, `025-default-expansion.ini` includes both `src=|S(,)` and `dst=|D(@src,,)`. One row in `025-default-expansion.case.json` checks the entire destination:
+## Canonical JSON Projection
 
-```json
-{"path": "dst", "inia": "|D(S,,)", "conversion": "string[]", "host": ["S", "D"]}
-```
+Given an evaluated node `(value, children)`, `project(node)` produces JSON according to five rules:
 
-Conversion names are fixture notation, not required API names: `string` reads text; `string[]` reads each item as text; `pairs[]` reads ordered string key/value pairs; `object` reads named fields; `tree` requests nested arrays, objects and text. When two rows query the same path with different conversions, they read the same Inia text.
+1. `children == None` (`value != null`): JSON string `"<value>"`.
+2. `children == List` and `value == null`: JSON array `[project(item), ...]`.
+3. `children == List` and `value != null`: `{"value": "<value>", "list": [project(item), ...]}`.
+4. `children == Map` and `value == null`: `{"map": [["<K>", project(child)], ...]}`.
+5. `children == Map` and `value != null`: `{"value": "<value>", "map": [["<K>", project(child)], ...]}`.
 
-Cases 010 and 025 cover defaults; 016, 017 and 022 cover spelling, terminators and pair items. 023 distinguishes names with zero, one and two internal spaces. 024 covers splicing and repeated writes. 019, 021 and 026 check what an addressed write changes, including when a reference expands later.
+`root` always has `value == null` and `children == Map` (rule 4); an empty document therefore projects to `{"map": []}`. Map entries are serialized as `[key, child]` pairs in exact order so insertion and anchor positions are tested unambiguously.
 
-`python tests/check-fixtures.py` validates the fixture files and their pairings. It does not parse or evaluate Inia.
+Run `python3 tests/check-fixtures.py` to validate fixture pairings, error codes, and Canonical JSON structure.

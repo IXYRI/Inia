@@ -1,0 +1,28 @@
+{
+  "map": [
+    ["seq", ["a", "b", "c", "d"]],
+    ["scalar_up", {
+      "value": "head",
+      "list": ["one", "two"]
+    }],
+    ["scalar_pre", {
+      "value": "new_head",
+      "list": ["first", "second"]
+    }],
+    ["objs", [
+      {
+        "map": [
+          ["b", "2"],
+          ["a", "1"]
+        ]
+      },
+      {
+        "value": "tag",
+        "map": [
+          ["a", "1"],
+          ["b", "2"]
+        ]
+      }
+    ]]
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "map": [
+    ["a", {
+      "map": [
+        ["k1", "1"],
+        ["k3", "3"],
+        ["leaf", "plain_text"],
+        ["still_here", "4"]
+      ]
+    }],
+    ["root_after_del", "at_root"],
+    ["root_end", "done"]
+  ]
+}

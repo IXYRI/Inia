@@ -1,0 +1,15 @@
+{
+  "map": [
+    ["user name", "Bob"],
+    ["user  name", "TwoSpaces"],
+    ["User Name", "QuotedCase"],
+    ["  padded  ", "ExactOuterSpaces"],
+    ["", "EmptyKey"],
+    ["@literal", "NotATemplate"],
+    ["Ümlaut", "UpperNonAscii"],
+    ["ümlaut", "LowerNonAscii"],
+    ["-", "dash"],
+    ["c+", "1"],
+    ["c", ["1"]]
+  ]
+}

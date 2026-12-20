@@ -1,0 +1,10 @@
+{
+  "map": [
+    ["greeting", "Hello, world!"],
+    ["query", "https://a.example/path/to:8080?x=1&y=2"],
+    ["compare", "a < b > c"],
+    ["blank_eof_or_next", ""],
+    ["blank_with_comment", ""],
+    ["after", "ok"]
+  ]
+}

@@ -1,8 +1,0 @@
-{
-  "queries": [
-    {"path": "a", "inia": "(p,X,z)", "conversion": "string[]", "host": ["p", "X", "z"]},
-    {"path": "a::2", "inia": "X", "conversion": "string", "host": "X"},
-    {"path": "src", "inia": "(p,q)", "conversion": "string[]", "host": ["p", "q"]},
-    {"path": "src::2", "inia": "q", "conversion": "string", "host": "q"}
-  ]
-}

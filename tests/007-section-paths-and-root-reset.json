@@ -1,0 +1,34 @@
+{
+  "map": [
+    ["top_before", "1"],
+    ["app", {
+      "map": [
+        ["database", {
+          "map": [
+            ["host", "localhost"],
+            ["port", "5432"]
+          ]
+        }]
+      ]
+    }],
+    ["keys", {
+      "map": [
+        ["/", {
+          "map": [
+            ["sym", "slash"]
+          ]
+        }]
+      ]
+    }],
+    ["Exact Case", {
+      "map": [
+        ["", {
+          "map": [
+            ["leaf", "empty_segment_key"]
+          ]
+        }]
+      ]
+    }],
+    ["top_after", "2"]
+  ]
+}

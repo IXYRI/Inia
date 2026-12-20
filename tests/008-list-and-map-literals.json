@@ -1,0 +1,13 @@
+{
+  "map": [
+    ["empty_list", []],
+    ["empty_map", {"map": []}],
+    ["items", ["alpha", "beta, gamma", "delta"]],
+    ["table", {
+      "map": [
+        ["first", "overwritten"],
+        ["second", "2"]
+      ]
+    }]
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "map": [
+    ["data", {
+      "map": [
+        ["only_data_key", "1"]
+      ]
+    }],
+    ["ui", {
+      "map": [
+        ["snapshot_before", {
+          "map": [
+            ["colors", {
+              "map": [
+                ["fg", "#111111"],
+                ["bg", "#ffffff"]
+              ]
+            }]
+          ]
+        }],
+        ["nested_rows", [["a", "b"], ["a", "b"]]],
+        ["concat_rows", ["a", "b"]],
+        ["snapshot_after", {
+          "map": []
+        }]
+      ]
+    }]
+  ]
+}

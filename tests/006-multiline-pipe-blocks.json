@@ -1,0 +1,9 @@
+{
+  "map": [
+    ["poem", "關關雎鳩 ; literal semicolon\n\n  在河之洲 [brackets] {braces} \"quotes\""],
+    ["not_pipe_blank", ""],
+    ["next_key", "after_blank"],
+    ["not_pipe_comment", ""],
+    ["following", "done"]
+  ]
+}

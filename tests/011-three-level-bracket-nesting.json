@@ -1,0 +1,24 @@
+{
+  "map": [
+    ["key_binder", {
+      "map": [
+        ["bindings", [
+          {
+            "value": "paging",
+            "map": [
+              ["accept", ["Tab", "Down"]],
+              ["send", "Page_Down"]
+            ]
+          },
+          {
+            "map": [
+              ["accept", ["Shift+Tab", "Up"]],
+              ["send", "Page_Up"]
+            ]
+          }
+        ]],
+        ["matrix_3d", [[["a", "b"], ["c"]], [["d"]]]]
+      ]
+    }]
+  ]
+}

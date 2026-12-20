@@ -1,8 +1,9 @@
-"""Lint fixture shape and pairings, not Inia syntax or evaluation."""
+"""Validate Inia 1.0 conformance fixture pairings, error codes, and Canonical JSON shape."""
 import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
+VALID_ERRORS = {"E-SYNTAX", "E-DEPTH", "E-TYPE", "E-REF", "E-NOMATCH"}
 
 
 def check(condition, message):
@@ -10,62 +11,96 @@ def check(condition, message):
         raise ValueError(message)
 
 
-def unique(pairs):
+def unique_object(pairs):
     obj = dict(pairs)
-    check(len(obj) == len(pairs), "duplicate JSON key")
+    check(len(obj) == len(pairs), "duplicate JSON object key")
     return obj
 
 
-def host_ok(kind, x):
-    if kind == "string":
-        return isinstance(x, str)
-    if kind == "string[]":
-        return isinstance(x, list) and all(isinstance(s, str) for s in x)
-    if kind == "pairs[]":
-        return isinstance(x, list) and all(isinstance(p, dict) and p.keys() == {"key", "value"}
-                                           and all(isinstance(s, str) for s in p.values()) for p in x)
-    if kind == "object":
-        return isinstance(x, dict) and all(host_ok("tree", v) for v in x.values())
-    return kind == "tree" and (isinstance(x, str) or host_ok("object", x)
-                               or isinstance(x, list) and all(host_ok("tree", v) for v in x))
+def validate_node(node, is_root=False):
+    if is_root:
+        check(isinstance(node, dict) and set(node.keys()) == {"map"}, "root must be {\"map\": [...]}")
+    if isinstance(node, str):
+        return
+    if isinstance(node, list):
+        for item in node:
+            validate_node(item)
+        return
+    check(isinstance(node, dict), f"invalid JSON value type: {type(node).__name__}")
+    keys = set(node.keys())
+    if keys == {"value", "list"}:
+        check(isinstance(node["value"], str), "\"value\" must be a string")
+        check(isinstance(node["list"], list), "\"list\" must be an array")
+        for item in node["list"]:
+            validate_node(item)
+    elif keys in ({"map"}, {"value", "map"}):
+        if "value" in node:
+            check(isinstance(node["value"], str), "\"value\" must be a string")
+        entries = node["map"]
+        check(isinstance(entries, list), "\"map\" must be an array of [key, node] pairs")
+        seen_keys = set()
+        for pair in entries:
+            check(
+                isinstance(pair, list) and len(pair) == 2 and isinstance(pair[0], str),
+                "each map entry must be [string_key, projected_node]",
+            )
+            k, child = pair
+            check(k not in seen_keys, f"duplicate canonical map key: {k!r}")
+            seen_keys.add(k)
+            validate_node(child)
+    else:
+        raise ValueError(f"invalid projected node keys: {sorted(keys)}")
 
 
-sources = {p.stem for p in ROOT.glob("*.ini")}
-covered = set()
-cases = rows = 0
-for p in sorted([*ROOT.glob("*.json"), *ROOT.glob("*.err")]):
-    try:
-        historical_error = p.name.endswith(".0.2.err")
-        case = p.name.endswith(".case.json")
-        stem = p.name.split(".")[0]
-        check(stem in sources, "missing .ini")
-        if not historical_error:
+def check_lf(path: Path):
+    raw = path.read_bytes()
+    check(b"\r" not in raw, "contains CR byte (expected LF only)")
+
+
+def main():
+    for doc in [ROOT / "README.md", ROOT / "check-fixtures.py"]:
+        check_lf(doc)
+
+    ini_files = sorted(ROOT.glob("*.ini"))
+    check(len(ini_files) > 0, "no .ini fixtures found")
+    stems = set()
+    for p in ini_files:
+        check_lf(p)
+        stems.add(p.stem)
+
+    json_count = 0
+    err_count = 0
+    all_expectations = sorted([*ROOT.glob("*.json"), *ROOT.glob("*.err")])
+
+    covered = set()
+    for p in all_expectations:
+        try:
+            check_lf(p)
+            check("." not in p.stem, f"unexpected multi-dot fixture name: {p.name}")
+            stem = p.stem
+            check(stem in stems, "missing matching .ini file")
+            check(stem not in covered, "both .json and .err exist for the same .ini")
             covered.add(stem)
-        if p.suffix == ".err":
-            check(p.read_text().strip().startswith("E-"), "missing error code")
-            if not historical_error:
-                check(not list(ROOT.glob(stem + ".*json")), "also has a success expectation")
-            continue
-        data = json.loads(p.read_text(encoding="utf-8"), object_pairs_hook=unique)
-        if not case:
-            continue
-        cases += 1
-        check(isinstance(data, dict) and isinstance(data.get("queries"), list) and data["queries"], "missing queries")
-        seen, exact = set(), {}
-        for row in data["queries"]:
-            name, kind = row.get("path"), row.get("conversion")
-            check(isinstance(name, str) and name, "empty path")
-            check((name, kind) not in seen, f"{name}: duplicate assertion")
-            seen.add((name, kind))
-            if "inia" in row:
-                text = row["inia"]
-                check(isinstance(text, str) and exact.setdefault(name, text) == text, f"{name}: inconsistent query text")
-            check(("conversion" in row) == ("host" in row), f"{name}: unpaired conversion/host")
-            check("inia" in row or "host" in row, f"{name}: no expectation")
-            if "host" in row:
-                check(host_ok(kind, row["host"]), f"{name}: invalid {kind} result")
-            rows += 1
-    except (TypeError, ValueError, AttributeError) as exc:
-        raise SystemExit(f"{p.name}: {exc}") from exc
-check(covered == sources, f"no expectation: {sorted(sources - covered)}")
-print(f"OK: {len(sources)} sources, {cases} query fixtures, {rows} query rows")
+
+            if p.suffix == ".err":
+                text = p.read_text(encoding="utf-8")
+                check(text.endswith("\n"), ".err file must end with LF")
+                lines = text.splitlines()
+                check(len(lines) == 1 and lines[0] in VALID_ERRORS, f"invalid error code: {text!r}")
+                err_count += 1
+            else:
+                text = p.read_text(encoding="utf-8")
+                check(text.endswith("\n"), ".json file must end with LF")
+                data = json.loads(text, object_pairs_hook=unique_object)
+                validate_node(data, is_root=True)
+                json_count += 1
+        except (ValueError, json.JSONDecodeError) as exc:
+            raise SystemExit(f"{p.name}: {exc}") from exc
+
+    missing = sorted(stems - covered)
+    check(not missing, f"missing .json or .err expectation for: {missing}")
+    print(f"OK: {len(stems)} fixtures ({json_count} .json, {err_count} .err)")
+
+
+if __name__ == "__main__":
+    main()

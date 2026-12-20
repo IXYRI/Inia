@@ -1,8 +1,0 @@
-{
-  "queries": [
-    {"path": "S::a::1", "inia": " x,y", "conversion": "string[]", "host": ["x", "y"]},
-    {"path": "S::a::2", "inia": "keep", "conversion": "string", "host": "keep"},
-    {"path": "S::a::3", "inia": " p,q", "conversion": "string[]", "host": ["p", "q"]},
-    {"path": "S::a", "conversion": "tree", "host": [["x", "y"], "keep", ["p", "q"]]}
-  ]
-}

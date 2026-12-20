@@ -1,1 +1,0 @@
-{"S":{"plain":"k=v","terminated":"k=v","single":"a","many":["a","b"],"empty_tail":["a",""],"wide":"你好，歡迎回來","ascii":["Hello","world"],"quoted":"Hello, world","object":{"k":"v"},"object_terminated":{"k":"v"},"empty_item":[""],"default_pairs":{"k":"v"}}}

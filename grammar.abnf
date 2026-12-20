@@ -1,172 +1,207 @@
-; Inia 0.3 surface grammar, RFC 5234 ABNF.
+; Inia 1.0 surface grammar, RFC 5234 ABNF.
 ;
-; This grammar is intentionally contextual. SPEC.md decides whether a
-; RHS is a single, column or aggregate. Retain source spans, including
-; surrounding WSP. Queries return Inia text. Host conversion is separate.
+; Pre-scan normalization (SPEC §3.1):
+;   1. Input MUST be valid UTF-8 (otherwise E-SYNTAX).
+;   2. Ignore one leading UTF-8 BOM (%xFEFF) at the start of input.
+;   3. Normalize every CRLF (%x0D.0A) and standalone CR (%x0D) to LF (%x0A).
+;
+; Trailing comments (SPEC §3.2):
+;   Outside single-line quoted strings (`quoted`) and multiline pipe content
+;   (`pipe-line`), `1*WSP ";"` begins a trailing comment extending to LF/EOF.
+;   A `;` not preceded by WSP (e.g. `a;b`) is an ordinary literal character.
+;   `#` is always an ordinary character.
+;
+; Left-hand operator boundary (SPEC §3.4):
+;   When scanning a bare key before an operator in a statement or map entry,
+;   the earliest occurrence of "+=", "^=", "-=", or "=" terminates the bare key.
+;   Thus `c+= [1]` -> key `c`, op `+=`; `c+ = 1` -> key `c+`, op `=`.
+;   In the rules below, a bare key ending in `+`, `-`, or `^` (`bare-key-op`)
+;   requires `1*WSP` before a plain `"="` so ABNF derivation is unambiguous.
+;
+; Literal bracket nesting limit (SPEC §4.3):
+;   Container literals (`map-lit` and `list-lit`) have a maximum nesting depth
+;   of 3 (section headers `[...]` and `![...]` do not count). Opening a literal
+;   `{` or `[` at depth 4 raises E-DEPTH.
 
-document        = *(line LF) [line]
-line            = blank / comment-line / section-end / header / kv-line
-blank           = *WSP
-section-end     = *WSP "###" *WSP
-comment-line    = *WSP ";" *comment-char
-comment-char    = %x00-09 / %x0B-0C / %x0E-7F / uni
+document        = [bom] element *(LF element)
+bom             = %xFEFF
+
+element         = blank-or-comment
+                / root-header
+                / delete-header
+                / anchor-header
+                / section-header
+                / delete-stmt
+                / mixin-stmt
+                / assign-stmt
+                / patch-stmt
 
 ; ----------------------------------------------------------------------
-; Characters and quoting
+; Basic characters, whitespace, and comments
 
+LF              = %x0A
+WSP             = %x20 / %x09                   ; SP / HTAB only
+DQUOTE          = %x22
+
+non-eol         = %x00-09 / %x0B-0C / %x0E-7F / uni
 uni             = %x80-D7FF / %xE000-10FFFF
 cchar           = %x00-08 / %x0B-0C / %x0E-1F / %x7F
-qchar           = %x00-21 / %x23-D7FF / %xE000-10FFFF
 
-; A quote opens only at the beginning of a token. Inside a qspan, two quotes
-; are one literal quote. The surrounding scanner handles token boundaries.
-qspan           = DQUOTE *(qchar / 2DQUOTE) DQUOTE
+line-comment    = ";" *non-eol
+blank-or-comment = *WSP [line-comment]
 
-; Bare names exclude whitespace at the separator and structural punctuation.
-; SPEC.md performs the stricter first-character and "::" checks.
-name            = quoted-name / bare-name
-quoted-name     = qspan
-bare-name       = name-first *(name-char / 1*WSP name-char / ":" name-char)
-name-first      = cchar / %x23-27 / %x2A-2B / %x2D-39 / %x3B
-                / %x40-5A / %x5C / %x5E-7E / uni
-name-char       = cchar / %x21 / %x23-27 / %x2A-2B / %x2D-39
-                / %x3B-3C / %x3E-5A / %x5C / %x5E-7E / uni
-
-; A scalar in a column/list context. Structural characters require quoting.
-scalar          = qspan / bare-scalar
-bare-scalar     = scalar-char *(scalar-char / 1*WSP scalar-char)
-scalar-char     = cchar / %x21 / %x23-27 / %x2A-2B / %x2D-3C
-                / %x3E-5A / %x5C / %x5E-7E / uni
-
-; A single-value token may contain structural characters.
-single          = qspan / bare-single
-bare-single     = single-char *(single-char / 1*WSP single-char)
-single-char     = cchar / %x21-7E / uni
+; Outside quotes and pipe content, `;` starts a trailing comment ONLY when
+; preceded by >=1 WSP (`1*WSP ";"`), or when it is the first non-WSP char on
+; the line (`blank-or-comment`).
+token-trail     = *WSP / 1*WSP line-comment
+empty-rhs-trail = *WSP / 1*WSP line-comment
 
 ; ----------------------------------------------------------------------
-; Paths and selectors
+; Single-line quoted strings (SPEC §3.3)
+; `\` has no escape meaning; `""` represents one literal `"`.
 
-path            = root-hidden *("::" path-segment)
-                / segment *("::" path-segment)
-root-hidden     = "::" name
-path-segment    = segment / hidden-segment
-hidden-segment  = "::" name
-segment         = name / index / reverse-index / all / selector
-                / immediate-selector
-; Digit-only bare segments are dispatched by the addressed container:
-; object -> name, array/selection -> position. Quoted segments are names.
-; A numeric slot on a mapped element construction line is text, not a path
-; position. Missing positions never fall back to primary-key lookup.
-index           = 1*DIGIT
-reverse-index   = "~" 1*DIGIT
-all             = "()"
-
-selector        = bare-selector / condition-selector
-bare-selector   = "(" selector-path ")"
-selector-path   = name *("::" path-segment)
-condition-selector
-                = "(" *WSP [condition *(*WSP "," *WSP condition)] *WSP ")"
-condition       = ["::"] name *WSP "=" *WSP condition-value
-condition-value = ref / single
-
-; ((sel)) is the immediate form of the complete selector.
-immediate-selector
-                = "((" selector-body "))"
-selector-body   = selector-path
-                / condition *(*WSP "," *WSP condition)
-                / all
-                / selector
+quoted          = DQUOTE *(qchar / 2DQUOTE) DQUOTE
+qchar           = %x00-09 / %x0B-0C / %x0E-21 / %x23-7F / uni
 
 ; ----------------------------------------------------------------------
-; Keys, operations, and block controls
+; Keys and template identifiers (SPEC §3.4)
 
-; Preserve WSP on the RHS. The logical-line scanner separates a comment
-; outside quotes only at the start of a line or after whitespace.
-kv-line         = *WSP key *WSP "=" rhs-field [line-comment]
-rhs-field       = *WSP rhs *WSP
-line-comment    = ";" *comment-char
-key             = ["?"] ([operation] address / "<" / ">")
-operation       = "!" / "<" / ">"
-address         = path
-                / block-open
-                / block-close
+key             = quoted / bare-key
 
-; The mapping form is used only before an object-array block opening.
-block-open      = path "::(" / path "::[" / path "::" mapping "::("
-block-close     = path "::)" / path "::]"
+; Bare key:
+; - First char excludes WSP, `"`, `@`, `!`, `<`, `>`, `[`, `]`, `{`, `}`, `/`, `,`, `=`, `;`
+; - Subsequent chars exclude `[`, `]`, `{`, `}`, `/`, `,`, `=`, LF/CR,
+;   and stop before `1*WSP ";"` (trailing comment) or an LHS operator
+;   (`+=`, `^=`, `-=`, `=`). Leading/trailing WSP is stripped.
+bare-key             = key-first *key-step
+key-step             = key-cont / 1*WSP key-after-wsp
+key-first            = cchar / %x23-2B / %x2D-2E / %x30-3A / %x3F / %x41-5A
+                     / %x5C / %x5E-7A / %x7C / %x7E / uni
+key-after-wsp        = key-first / %x21-22 / %x3C / %x3E / %x40
+key-cont             = key-after-wsp / %x3B
 
-; ----------------------------------------------------------------------
-; Headers
+; Disjoint partition of `bare-key` by final character (`+`/`-`/`^` vs others)
+; so LHS `=` never overlaps `+=`, `-=`, or `^=`:
+op-char              = %x2B / %x2D / %x5E             ; "+" / "-" / "^"
+key-first-no-op      = cchar / %x23-2A / %x2E / %x30-3A / %x3F / %x41-5A
+                     / %x5C / %x5F-7A / %x7C / %x7E / uni
+key-after-wsp-no-op  = key-first-no-op / %x21-22 / %x3C / %x3E / %x40
+key-cont-no-op       = key-after-wsp-no-op / %x3B
+key-end-no-op        = key-cont-no-op / 1*WSP key-after-wsp-no-op
+key-end-op           = [1*WSP] op-char
 
-header          = *WSP "[" *WSP header-body *WSP "]" *WSP
-header-body     = ["?"] header-path [header-suffix]
-header-path     = path
-header-suffix   = "()" / "[]" / mapping
+bare-key-no-op       = key-first-no-op
+                     / key-first *key-step key-end-no-op
+bare-key-op          = op-char
+                     / key-first *key-step key-end-op
 
-; A selector path has no suffix. A suffix is the section's aggregate type.
-; The parser rejects the selector/all-element forms that are used as an
-; invalid type suffix by the contextual rules in SPEC.md.
-
-; ----------------------------------------------------------------------
-; References
-
-ref             = "@" path / file-reference
-file-reference  = "@[" file-token "]" [path-tail]
-path-tail       = "::" path-segment *("::" path-segment)
-file-token      = name / qspan
-
-; ----------------------------------------------------------------------
-; Prefixes and aggregate values
-
-mapping         = "(" map-left "=" map-right ")"
-map-left        = [name]
-map-right       = [name]
-
-; The four mappings are (k1=k2), (=k2), (k1=), and (=).
-default-prefix  = "|" [default-head] *("," default-pair)
-default-head    = scalar
-default-pair    = ["::"] name *WSP "=" *WSP [scalar]
-
-prefix          = [mapping] [default-prefix]
-aggregate       = prefix (array / object)
-array           = "(" column-body ")"
-object          = "[" object-body "]"
-
-; Complete aggregates are whole values. A mapping selects object-array
-; element interpretation; contextual rules reject inappropriate mappings.
+; Template identifier: `@` followed immediately by 1+ tpl-char.
+; Excludes C0/DEL (%x00-1F, %x7F), WSP, `"`, `;`, `,`, `=`, `/`,
+; `[`, `]`, `{`, `}`, `!`, `<`, `>`, `@`.
+tpl-id          = "@" 1*tpl-char
+tpl-char        = %x23-2B / %x2D-2E / %x30-3A / %x3F / %x41-5A
+                / %x5C / %x5E-7A / %x7C / %x7E / uni
 
 ; ----------------------------------------------------------------------
-; Columns and items
+; Section headers (SPEC §5)
 
-; A comma is an optional item terminator, not an ordinary separator. A
-; logical LF is also a terminator when the enclosing value is multiline.
-; The empty productions overlap intentionally:
-; a terminator ends the current item, but creates no following empty item.
-; Thus (a,) has one item, (a,,) two, (,) one empty item, () none.
-column          = [item] *(item-end [item])
-item-end        = *WSP "," *WSP
-item            = ref / scalar / aggregate / pair / no-value
-no-value        = *WSP                 ; empty item or an empty RHS
+root-header     = *WSP "[" *WSP "]" token-trail
 
-pair            = item-key *WSP "=" *WSP [item-value]
-item-key        = ["::"] name / index / reverse-index
-item-value      = ref / scalar / aggregate / pair / no-value
+section-header  = *WSP "[" *WSP std-path *WSP "]"
+                  ( *WSP "=" header-rhs
+                  / token-trail )
 
-column-body     = *WSP [item] *(body-end [item]) *WSP
-object-body     = *WSP [object-item] *(body-end [object-item]) *WSP
-body-end        = item-end / (*WSP LF *WSP)
-object-item     = pair / ref / deletion-item
-deletion-item   = "!" path
+anchor-header   = *WSP "[" *WSP anchor-path *WSP "]" token-trail
 
-; A block body is a column whose key syntax is selected by the enclosing
-; section/block. The following rules only describe the visible forms.
-rhs             = empty-rhs / ref / single / aggregate / column
-empty-rhs       = *WSP                 ; nothing after "="
-; Alternatives describe possible surface forms, not a parser priority. A
-; top-level pair is itself a one-item column (k=v and k=v,). An anonymous
-; bare/quoted token is single on its own, a column when terminated by a
-; top-level comma. Ignore punctuation inside quotes, aggregates and their
-; prefixes when finding item boundaries. Keep terminators in query text.
-; A line ending closes an assignment, and terminates an item inside a body.
-; When splicing, substitute the reference item with its terminator as a unit.
-; See sections 3, 6, 7 and 8 for writes, defaults and expansion.
+delete-header   = *WSP "![" *WSP std-path *WSP "]" token-trail
+
+std-path        = (tpl-id / key) *(*WSP "/" *WSP key)
+
+anchor-path     = anchor-seg
+                / (tpl-id / key) *(*WSP "/" *WSP key) *WSP "/" *WSP anchor-seg
+
+anchor-seg      = ("<" / ">") *WSP key
+
+; Valued section header RHS (SPEC §5.3): scalar, @ref, empty, or pipe block.
+header-rhs      = *WSP tpl-id token-trail
+                / *WSP quoted token-trail
+                / *WSP bare-line-scalar token-trail
+                / empty-rhs-trail [LF pipe-block]
+
+; ----------------------------------------------------------------------
+; Section statements (SPEC §6)
+
+delete-stmt     = *WSP "!" *WSP (tpl-id / key) token-trail
+
+mixin-stmt      = *WSP "+=" *WSP line-val
+
+target          = tpl-id / key
+
+assign-stmt     = *WSP assign-lhs assign-rhs
+assign-lhs      = (tpl-id / quoted / bare-key-no-op) *WSP "="
+                / bare-key-op 1*WSP "="
+assign-rhs      = *WSP line-val
+                / empty-rhs-trail [LF pipe-block]
+
+patch-stmt      = *WSP target *WSP patch-op *WSP line-val
+patch-op        = "+=" / "^=" / "-="
+
+; ----------------------------------------------------------------------
+; Multiline pipe block (SPEC §4.1)
+; Triggered ONLY when `=` on `assign-stmt` or `section-header` has empty RHS
+; and the immediately following line starts with `*WSP "|"`. All consecutive
+; `*WSP "|"` lines are consumed greedily by `pipe-block`.
+
+pipe-block      = pipe-line *(LF pipe-line)
+pipe-line       = *WSP "|" [" " *non-eol]
+
+; ----------------------------------------------------------------------
+; Value expressions and containers (SPEC §4.2, §4.3)
+; Maximum literal nesting depth of `container-lit` is 3 (depth >= 4 -> E-DEPTH).
+
+line-val        = tpl-id token-trail
+                / quoted ( *WSP container-lit token-trail / token-trail )
+                / container-lit token-trail
+                / bare-line-scalar ( *WSP container-lit token-trail / token-trail )
+
+inline-val      = tpl-id
+                / quoted [*WSP container-lit]
+                / container-lit
+                / bare-inline-scalar [*WSP container-lit]
+
+; Bare scalar in line RHS: cannot start with WSP, `"`, `@`, `{`, `[`, `}`, `]`, `;`,
+; cannot contain `{`, `[`, `}`, `]`, and stops before `1*WSP ";"`.
+bare-line-scalar   = line-val-first *( line-val-cont / 1*WSP line-val-after-wsp )
+line-val-first     = cchar / %x21 / %x23-3A / %x3C-3F / %x41-5A
+                   / %x5C / %x5E-7A / %x7C / %x7E / uni
+line-val-after-wsp = line-val-first / %x22 / %x40
+line-val-cont      = line-val-after-wsp / %x3B
+
+; Bare scalar inside `[...]` or `{...}`: additionally excludes `,` (%x2C).
+bare-inline-scalar = inl-val-first *( inl-val-cont / 1*WSP inl-val-after-wsp )
+inl-val-first      = cchar / %x21 / %x23-2B / %x2D-3A / %x3C-3F / %x41-5A
+                   / %x5C / %x5E-7A / %x7C / %x7E / uni
+inl-val-after-wsp  = inl-val-first / %x22 / %x40
+inl-val-cont       = inl-val-after-wsp / %x3B
+
+container-lit   = list-lit / map-lit
+
+; Ignorable trivia inside `[...]` and `{...}`:
+; On the same line after `[`, `{`, `,`, or an item, `;` requires `1*WSP` (`token-trail`).
+; At the start of a new line after `LF`, `blank-or-comment` allows `0*WSP ";"`.
+sol-ign         = *( blank-or-comment LF ) *WSP
+inl-ign         = *WSP
+                / token-trail LF sol-ign
+
+item-sep        = *WSP "," inl-ign
+                / token-trail LF sol-ign
+item-end        = *WSP "," inl-ign
+                / inl-ign
+
+list-lit        = "[" inl-ign [inline-val *(item-sep inline-val) item-end] "]"
+
+map-lit         = "{" inl-ign [map-entry *(item-sep map-entry) item-end] "}"
+map-entry       = map-key-eq *WSP inline-val
+                / "+=" *WSP inline-val
+map-key-eq      = (quoted / bare-key-no-op) *WSP "="
+                / bare-key-op 1*WSP "="

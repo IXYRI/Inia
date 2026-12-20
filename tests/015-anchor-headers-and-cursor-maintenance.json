@@ -1,0 +1,17 @@
+{
+  "map": [
+    ["first", "1"],
+    ["second_a", "2a"],
+    ["second_b", "2b"],
+    ["third", "3"],
+    ["fourth", "4"],
+    ["pipeline", {
+      "map": [
+        ["pre_a", "check_utf8"],
+        ["pre_b", "normalize_lf"],
+        ["post_step2", "validate"],
+        ["step3", "emit_updated"]
+      ]
+    }]
+  ]
+}

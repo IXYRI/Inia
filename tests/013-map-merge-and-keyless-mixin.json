@@ -1,0 +1,42 @@
+{
+  "map": [
+    ["color", "black"],
+    ["box", {
+      "value": "new_head",
+      "map": [
+        ["width", "30"],
+        ["height", "20"]
+      ]
+    }],
+    ["inherited", {
+      "value": "base_head",
+      "map": [
+        ["font", "Sans"],
+        ["size", "14"]
+      ]
+    }],
+    ["explicit", {
+      "value": "custom_head",
+      "map": [
+        ["font", "Sans"],
+        ["size", "12"],
+        ["weight", "bold"]
+      ]
+    }],
+    ["sec_keep", {
+      "value": "preset_head",
+      "map": [
+        ["font", "Sans"],
+        ["size", "12"],
+        ["extra", "1"]
+      ]
+    }],
+    ["sec_inherit", {
+      "value": "base_head",
+      "map": [
+        ["font", "Sans"],
+        ["size", "12"]
+      ]
+    }]
+  ]
+}

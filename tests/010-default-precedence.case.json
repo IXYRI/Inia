@@ -1,8 +1,0 @@
-{
-  "queries": [
-    {"path": "S::value", "inia": " |N/A(, \"\")", "conversion": "string[]", "host": ["N/A", ""]},
-    {"path": "S::value::1", "inia": "N/A", "conversion": "string", "host": "N/A"},
-    {"path": "S::value::2", "conversion": "string", "host": ""},
-    {"path": "S::explicit", "inia": "", "conversion": "string", "host": ""}
-  ]
-}

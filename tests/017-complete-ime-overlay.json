@@ -1,0 +1,51 @@
+{
+  "map": [
+    ["schema", {
+      "value": "imfia",
+      "map": [
+        ["name", "自訂方案"],
+        ["desc", "簡練正交\n單遍求值"],
+        ["switches", [
+          {
+            "value": "ascii",
+            "map": [
+              ["states", ["中", "En"]]
+            ]
+          },
+          {
+            "value": "full_shape",
+            "map": [
+              ["states", ["半", "全"]]
+            ]
+          }
+        ]]
+      ]
+    }],
+    ["engine", {
+      "map": [
+        ["processors", ["lua_processor", "key_binder", "speller", "selector"]],
+        ["translator", "table_translator"],
+        ["bindings", [
+          {
+            "map": [
+              ["accept", ["Tab", "Down"]],
+              ["send", "Next"]
+            ]
+          },
+          {
+            "map": [
+              ["accept", ["Up"]],
+              ["send", "Prev"]
+            ]
+          },
+          {
+            "map": [
+              ["accept", ["Return"]],
+              ["send", "Commit"]
+            ]
+          }
+        ]]
+      ]
+    }]
+  ]
+}

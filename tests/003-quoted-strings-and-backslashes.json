@@ -1,0 +1,11 @@
+{
+  "map": [
+    ["empty", ""],
+    ["quote", "\""],
+    ["wrapped", "\"a, b\""],
+    ["regex", "\\d+\\s+"],
+    ["backslash", "\\"],
+    ["spaces", "  padded ; not comment  "],
+    ["mid_quote", "a\"b\"c"]
+  ]
+}

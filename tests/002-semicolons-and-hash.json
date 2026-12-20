@@ -1,0 +1,8 @@
+{
+  "map": [
+    ["url", "https://example.com/a;v=1#frag"],
+    ["a;b", "semi;val"],
+    ["#hash", "#not-a-comment"],
+    ["ideographic", "　全角空白保留　"]
+  ]
+}
